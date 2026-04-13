@@ -108,15 +108,40 @@ async function fetchViaPuppeteer(page, path, method = 'GET', body = null) {
     return response;
 }
 
+const delay = ms => new Promise(res => setTimeout(res, ms));
+
+async function askQuestion(query) {
+    return new Promise(resolve => rl.question(query, resolve));
+}
+
 async function main() {
-    rl.question('Hangi takımın maçını istiyorsun? ', async (teamName) => {
+    try {
+        const teamName = await askQuestion('Hangi takımın maçını istiyorsun? ');
+        const targetTimeStr = await askQuestion('Biletin satışa çıkacağı Günü, Saati, Dakikayı ve Saniyeyi gir (Örn: 17.04.2026 10:00:00): ');
+        
+        const targetMoment = moment(targetTimeStr, 'DD.MM.YYYY HH:mm:ss');
+        if (!targetMoment.isValid()) {
+            console.error('Geçersiz tarih formatı!');
+            rl.close();
+            return;
+        }
+
+        console.log(`\nHedef Zaman: ${targetMoment.format('DD.MM.YYYY HH:mm:ss')}`);
+        console.log(`Satışa 1 dakika kalana kadar bekleme moduna geçildi...`);
+
+        const warmupTime = targetMoment.clone().subtract(1, 'minutes');
+        while (moment().isBefore(warmupTime)) {
+            await delay(1000);
+        }
+
+        console.log(`\n[${moment().format('HH:mm:ss')}] Warm-Up (Hazırlık) Fazı başlıyor!`);
         let browser;
+        let success = false;
         try {
-            console.log(`\n"${teamName}" için maç aranacak. Tarayıcı başlatılıyor (Cloudflare'ı geçmek için headless: false)...`);
+            console.log(`Tarayıcı başlatılıyor (Cloudflare'ı geçmek için headless: false)...`);
             
-            // Cloudflare engellerini daha rahat geçebilmek için tarayıcıyı görünebilir açıyoruz.
             browser = await puppeteer.launch({ 
-                headless: false,  // Tarayıcının arkaplanda gizli kalmasını istiyorsanız "new" yapabilirsiniz.
+                headless: false,  
                 args: ['--no-sandbox', '--disable-setuid-sandbox'] 
             });
             
@@ -130,7 +155,6 @@ async function main() {
                 console.log("Kullanıcı bilgileri çekiliyor (GetUserInfo)...");
                 const res = await fetchViaPuppeteer(page, '/api/passoweb/GetUserInfo', 'GET');
                 
-                // net bir şekilde res.data.value üzerinden okunuyor
                 let userInfoData = res.data?.value || res.data;
                 userId = userInfoData?.userId;
                 basketId = userInfoData?.basketId;
@@ -149,34 +173,53 @@ async function main() {
                 basketId = 67890;
             }
 
-            console.log(`\n"${teamName}" maçları sorgulanıyor...`);
+            console.log(`\nHassas Geri Sayım: Satış saatine 5 saniye kalana kadar bekleniyor...`);
+            const triggerTime = targetMoment.clone().subtract(5, 'seconds');
+            while (moment().isBefore(triggerTime)) {
+                await delay(50);
+            }
             
-            const eventsRes = await fetchViaPuppeteer(page, '/api/passoweb/allevents', 'POST', {
-                GenreId: "4615",
-                from: 0,
-                size: 50
-            });
-
-            const eventsList = eventsRes.data?.valueList || eventsRes.data?.data?.valueList;
-            if (!Array.isArray(eventsList)) throw new Error(`Beklenmeyen allevents yanıtı: ${JSON.stringify(eventsRes.data)}`);
-
-            const match = eventsList.find(e => e.name && e.name.toLowerCase().includes(teamName.toLowerCase()));
-            if (!match) {
-                console.error(`Hata: "${teamName}" takımının maçı bulunamadı.`);
-                return;
+            console.log("\n5 SANIYE KALDI! Sistem tetikte bekliyor...");
+            while (moment().isBefore(targetMoment)) {
+                await delay(10); // Milisaniye düzeyinde hassas bekleme
             }
 
-            const eventId = match.id || match.eventId;
-            console.log(`Maç Bulundu: ${match.name} (Event ID: ${eventId})`);
+            console.log(`\n[${moment().format('HH:mm:ss.SSS')}] SATIŞ BAŞLADI! İSTEKLER FIRLATILIYOR!`);
+            
+            let eventId = null;
+            let categories = [];
+            
+            // Kategori ve Blok Arama Döngüsü: 100ms delay ile devam et
+            while (true) {
+                if (!eventId) {
+                    const eventsRes = await fetchViaPuppeteer(page, '/api/passoweb/allevents', 'POST', {
+                        GenreId: "4615",
+                        from: 0,
+                        size: 50
+                    });
 
-            const delay = ms => new Promise(res => setTimeout(res, ms));
+                    const eventsList = eventsRes.data?.valueList || eventsRes.data?.data?.valueList;
+                    if (Array.isArray(eventsList)) {
+                        const match = eventsList.find(e => e.name && e.name.toLowerCase().includes(teamName.toLowerCase()));
+                        if (match) {
+                            eventId = match.id || match.eventId;
+                            console.log(`[${moment().format('HH:mm:ss.SSS')}] Maç Bulundu: ${match.name} (Event ID: ${eventId})`);
+                        }
+                    }
+                }
 
-            // 2. Kategori Çekme
-            await delay(1000);
-            console.log('Kategoriler çekiliyor...');
-            const catsRes = await fetchViaPuppeteer(page, `/api/passoweb/getcategories?eventId=${eventId}&serieId=&tickettype=100&campaignId=null&validationintegrationid=null`, 'GET');
-            const categories = catsRes.data?.valueList || catsRes.data?.data?.valueList;
-            if (!Array.isArray(categories) || categories.length === 0) throw new Error(`Kategori bulunamadı. Yanıt: ${JSON.stringify(catsRes.data)}`);
+                if (eventId) {
+                    const catsRes = await fetchViaPuppeteer(page, `/api/passoweb/getcategories?eventId=${eventId}&serieId=&tickettype=100&campaignId=null&validationintegrationid=null`, 'GET');
+                    categories = catsRes.data?.valueList || catsRes.data?.data?.valueList;
+                    
+                    if (Array.isArray(categories) && categories.length > 0) {
+                        console.log(`[${moment().format('HH:mm:ss.SSS')}] Kategoriler başarıyla çekildi!`);
+                        break;
+                    }
+                }
+
+                await delay(100); // Satış anında çok hızlı tekrar (100ms)
+            }
             
             // Fiyata göre küçükten büyüğe sırala (En uygun biletler önce)
             categories.sort((a, b) => {
@@ -195,10 +238,8 @@ async function main() {
 
                 if (!seatCategoryVariantId) {
                     try {
-                        console.log(`Kategori ${seatCategoryId} için Variantlar çekiliyor (getvariants)...`);
                         const varsRes = await fetchViaPuppeteer(page, `/api/passoweb/getvariants?eventId=${eventId}&serieId=&campaignid=null&validationintegrationid=null&seatcategoryid=${seatCategoryId}`, 'GET');
                         
-                        // Esnek Varyant Okuma
                         let vList = varsRes.data?.value?.variants || varsRes.data?.valueList;
                         if (!vList && Array.isArray(varsRes.data?.value)) vList = varsRes.data.value;
                         if (!vList && Array.isArray(varsRes.data)) vList = varsRes.data;
@@ -206,19 +247,15 @@ async function main() {
                         if (Array.isArray(vList) && vList.length > 0) {
                             seatCategoryVariantId = vList[0].id || vList[0].seatCategoryVariantId;
                         }
-                    } catch(e) {
-                        console.error(`Uyarı: Variant Çekilirken Hata: ${e.message}`);
-                    }
+                    } catch(e) { /* ignore */ }
                 }
 
                 if (!seatCategoryVariantId) {
-                    console.log(`Uyarı: Kategori ${seatCategoryId} için satışa açık varyant (Bilet Türü) bulunamadı, bu kategori atlanıyor...`);
-                    continue; // Fallback kaldırıldı. Yanlış varyant ID'leri CVR (ResultCode 2) güvenlik hatasına sebep olur.
+                    continue;
                 }
 
-                // 3. Blok Çekme
-                await delay(1000);
-                console.log(`Kategori ${seatCategoryId} Blokları çekiliyor...`);
+                // Blokları çekmek için artık 1000ms değil 100ms
+                await delay(100);
                 const blocksRes = await fetchViaPuppeteer(page, `/api/passoweb/getavailableblocklist?eventId=${eventId}&serieId=&seatCategoryId=${seatCategoryId}`, 'GET');
                 const blocks = blocksRes.data?.valueList || blocksRes.data?.items || blocksRes.data?.data?.valueList;
                 
@@ -226,8 +263,6 @@ async function main() {
                     blockId = blocks[0].id || blocks[0].blockId;
                     console.log(`Başarı: Kategori ${seatCategoryId} üzerinden Blok ${blockId} bulundu!`);
                     break;
-                } else {
-                    console.log(`Kategori ${seatCategoryId} için uygun blok bulunamadı, sonrakine geçiliyor...`);
                 }
             }
 
@@ -235,8 +270,8 @@ async function main() {
                 throw new Error("Uygun blok hiçbir kategoride bulunamadı (biletler tükenmiş olabilir).");
             }
 
-            // 4. Test Atışı
-            await delay(1000);
+            // Sepete Ekle
+            await delay(100);
             console.log('Sepete ekleniyor...');
             const addRes = await fetchViaPuppeteer(page, '/api/passoweb/addbestseatstobasket', 'POST', {
                 blockId: blockId,
@@ -254,7 +289,11 @@ async function main() {
             });
 
             if (addRes.status === 200 && (!addRes.data?.error)) {
-                console.log('\nSuccess: Bilet sepete eklendi!\n', JSON.stringify(addRes.data, null, 2));
+                console.log('\n\n======================================================');
+                console.log('🎉 BAAŞARILI! BİLET SEPETE EKLENDİ! TARAYICIYI KAPATMAYIN! 🎉');
+                console.log('======================================================\n');
+                console.log('\x07'); // Sesli uyarı karakteri (bell)
+                success = true;
             } else {
                 console.log('\nError: Sepete eklenemedi.\n', JSON.stringify(addRes.data, null, 2));
             }
@@ -263,10 +302,18 @@ async function main() {
             console.error('\nBir Hata Oluştu:', err.message || err);
         } finally {
             rl.close();
-            console.log('Tarayıcı kapatılıyor...');
-            if (browser) await browser.close();
+            if (!success) {
+                console.log('Hata veya başarısızlık durumu, tarayıcı kapatılıyor...');
+                if (browser) await browser.close();
+            } else {
+                console.log('Bilet sepette! İşlemi tarayıcı üzerinden tamamlayabilirsiniz.');
+                // success=true durumunda browser kapatılmaz!
+            }
         }
-    });
+    } catch (e) {
+        console.error("Genel Hata:", e);
+        rl.close();
+    }
 }
 
 main();

@@ -1,42 +1,64 @@
 const puppeteer = require('puppeteer');
 
+/**
+ * Passo API'sine tarayıcı içinden istek atan ince katman.
+ * İstekler sayfa bağlamından gidiyor: cloudflare clearance çerezi,
+ * TLS parmak izi ve header sırası gerçek tarayıcınınkiyle aynı kalıyor.
+ */
 class PuppeteerClient {
-    constructor() {
+    /**
+     * @param {Object} [launchOptions] puppeteer.launch seçenekleri.
+     *        Verilmezse eski davranış (görünür pencere) korunur.
+     */
+    constructor(launchOptions = null) {
+        this.browser = null;
+        this.page = null;
+        this.launchOptions = launchOptions;
+        this.verbose = false;
+    }
+
+    async init() {
+        this.browser = await puppeteer.launch(this.launchOptions || {
+            headless: false,
+            args: ['--no-sandbox', '--disable-setuid-sandbox'],
+        });
+
+        // Puppeteer'ın açtığı ilk sekmeyi kullan; newPage() fazladan
+        // about:blank sekmesi bırakıyor.
+        const pages = await this.browser.pages();
+        this.page = pages[0] || await this.browser.newPage();
+
+        this.page.on('requestfailed', request => {
+            if (this.verbose && request.url().includes('api/passoweb')) {
+                console.log(`[AĞ HATASI]: ${request.url()} - ${request.failure()?.errorText || 'Bilinmeyen Hata'}`);
+            }
+        });
+    }
+
+    async goto(url, options = {}) {
+        await this.page.goto(url, { waitUntil: 'networkidle2', timeout: 60000, ...options });
+    }
+
+    isAlive() {
+        return !!(this.browser && this.browser.connected !== false && this.page && !this.page.isClosed());
+    }
+
+    async close() {
+        if (this.browser) {
+            try { await this.browser.close(); } catch (e) { /* zaten kapalı */ }
+        }
         this.browser = null;
         this.page = null;
     }
 
-    async init() {
-        this.browser = await puppeteer.launch({ 
-            headless: false,  
-            args: ['--no-sandbox', '--disable-setuid-sandbox'] 
-        });
-        this.page = await this.browser.newPage();
-        
-        // Detaylı network hatasını yakalamak için
-        this.page.on('requestfailed', request => {
-            if (request.url().includes('api/passoweb')) {
-                console.log(`[AĞ HATASI]: ${request.url()} - ${request.failure()?.errorText || 'Bilinmeyen Hata'} (Durum: ${request.response()?.status() || 'Yok'})`);
-            }
-        });
-
-        await this.page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36');
-    }
-
-    async goto(url) {
-        await this.page.goto(url, { waitUntil: 'networkidle2', timeout: 60000 });
-    }
-
-    async close() {
-        if (this.browser) await this.browser.close();
-    }
-
     /**
-     * Executes fetch inside Puppeteer to bypass Cloudflare and headers checks
+     * Cloudflare ve header kontrollerini aşmak için fetch'i sayfa içinde çalıştırır.
+     * @returns {Promise<{status:number, data:any, ok:boolean, date:string|null, elapsedMs:number}>}
      */
     async fetch(url, method = 'GET', body = null, headers = {}) {
         const stringifiedBody = body ? JSON.stringify(body) : undefined;
-        
+        const startedAt = Date.now();
+
         const response = await this.page.evaluate(async (fetchUrl, fetchMethod, fetchBody, customHeaders) => {
             try {
                 const fetchOptions = {
@@ -48,7 +70,7 @@ class PuppeteerClient {
                         ...customHeaders
                     }
                 };
-                
+
                 if (fetchMethod !== 'GET' && fetchMethod !== 'HEAD') {
                     fetchOptions.headers['Content-Type'] = 'application/json';
                     fetchOptions.body = fetchBody;
@@ -57,15 +79,17 @@ class PuppeteerClient {
                 const res = await fetch(fetchUrl, fetchOptions);
                 const responseText = await res.text();
                 let data = null;
-                try { data = JSON.parse(responseText); } catch(e) { data = responseText; }
-                
-                return { status: res.status, data: data, ok: res.ok };
+                try { data = JSON.parse(responseText); } catch (e) { data = responseText; }
+
+                // sunucu saati — yerel saat kalibrasyonu için
+                return { status: res.status, data, ok: res.ok, date: res.headers.get('date') || null };
             } catch (e) {
-                return { status: 500, error: e.toString() };
+                return { status: 0, error: e.toString() };
             }
         }, url, method, stringifiedBody, headers);
 
         if (response.error) throw new Error(`Puppeteer Fetch Error: ${response.error}`);
+        response.elapsedMs = Date.now() - startedAt;
         return response;
     }
 }

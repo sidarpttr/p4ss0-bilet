@@ -1,6 +1,4 @@
 const Printer = require('../Printer');
-const config = require('../../config');
-const PassoApiClient = require('../../api/PassoApiClient');
 
 module.exports = {
     name: 'yenile',
@@ -16,47 +14,34 @@ module.exports = {
             return;
         }
 
+        const guard = session.tokenGuard;
+
         Printer.newline();
-        Printer.spin('sayfa yenileniyor ve token okunuyor...');
 
-        try {
-            const browser = session.session.browser;
-            
-            // sayfayı yenile ki yeni token varsa localStorage'a yansısın
-            await browser.page.reload({ waitUntil: 'networkidle2', timeout: 30000 }).catch(() => {});
+        // önce ucuz yol: sayfa yenilemeden localStorage'ı oku
+        Printer.spin('token okunuyor...');
+        const swapped = await guard.hotSwap();
+        let res = await guard.verify();
 
-            const token = await browser.page.evaluate(() => {
-                const raw = localStorage.getItem('storage_token');
-                if (!raw) return null;
-                return raw.replace(/^"|"$/g, '').replace(/^Bearer\s+/i, '');
-            });
-
-            if (!token) {
-                Printer.spinFail('token bulunamadı.');
-                Printer.error('passo oturumun kapanmış olabilir. "tarayıcı" komutu ile ekrana alıp kontrol et.');
-                return;
-            }
-
-            config.AUTH_TOKEN = token;
-            
-            Printer.spin('token doğrulanıyor...');
-            const api = session.session.api || new PassoApiClient(browser);
-            const res = await api.getUserInfo();
-            const data = res.data?.value || res.data;
-
-            if (data && data.userId) {
-                session.session.userId = data.userId;
-                session.session.basketId = data.basketId || session.session.basketId;
-                Printer.spinSuccess(`token başarıyla güncellendi! (User ID: ${data.userId})`);
-            } else {
-                Printer.spinFail('yeni token geçersiz görünüyor.');
-                Printer.warning('oturum düşmüş olabilir. "tarayıcı" komutu ile ekrana alıp manuel giriş yap.');
-            }
-
-        } catch (e) {
-            Printer.spinFail('hata oluştu.');
-            Printer.error(e.message);
+        // tutmadıysa sayfayı yenileyip SPA'nın token döndürmesini bekle
+        if (!res.ok) {
+            Printer.spin('token geçersiz, sayfa yenileniyor...');
+            await guard.hardRefresh();
+            res = await guard.verify();
         }
+
+        if (res.ok) {
+            const left = guard.secondsLeft();
+            const suffix = left === null ? '' : ` — ${Math.floor(left / 60)} dk ömür kaldı`;
+            Printer.spinSuccess(
+                `token ${swapped || guard.swapCount ? 'güncellendi' : 'zaten geçerli'} ` +
+                `(User ID: ${res.data.userId})${suffix}`
+            );
+        } else {
+            Printer.spinFail(`token doğrulanamadı (HTTP ${res.status}).`);
+            Printer.error('passo oturumun kapanmış olabilir. "tarayıcı" komutu ile ekrana alıp giriş yap.');
+        }
+
         Printer.newline();
     }
 };

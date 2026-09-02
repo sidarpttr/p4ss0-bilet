@@ -1,42 +1,38 @@
-const path = require('path');
-const puppeteer = require('puppeteer');
 const inquirer = require('inquirer');
 const config = require('../../config');
-const PuppeteerClient = require('../../network/PuppeteerClient');
+const Settings = require('../../config/Settings');
+const BrowserFactory = require('../../network/BrowserFactory');
 const PassoApiClient = require('../../api/PassoApiClient');
 const Printer = require('../Printer');
 const chalk = require('chalk');
 
-const USER_DATA_DIR = path.join(__dirname, '../../../data/chrome_profile');
+/**
+ * Konsol komutlarının ortak tarayıcı fabrikası.
+ * Gerçek başlatma mantığı src/network/BrowserFactory.js'te; burası eski
+ * (extraArgs, background) imzasını koruyan ince bir sarmalayıcı.
+ *
+ * @param {string[]} extraArgs  ek chrome argümanları (CORS bayrakları dahil)
+ * @param {boolean}  background pencereyi ekran dışına al
+ * @param {Object}   [opts]     { headless }
+ */
+async function createBrowser(extraArgs = [], background = false, opts = {}) {
+    const settings = Settings.load();
 
-const LAUNCH_ARGS = [
-    '--no-sandbox',
-    '--disable-setuid-sandbox',
-    '--disable-blink-features=AutomationControlled',
-    '--disable-infobars',
-    '--window-size=1366,768',
-];
+    // Kaçış yolu: pencere yöneticisi ekran dışı konumu kabul etmiyorsa
+    // PASSO_HEADLESS=1 ya da HEADLESS ayarı ile headless'a dön (cloudflare riski artar).
+    const headless = opts.headless ?? (background && (settings.get('headless') || process.env.PASSO_HEADLESS === '1'));
 
-async function createBrowser(extraArgs = [], isHeadless = false) {
-    const browser = new PuppeteerClient();
-    browser.init = async function () {
-        this.browser = await puppeteer.launch({
-            headless: isHeadless ? 'new' : false,
-            userDataDir: USER_DATA_DIR,
-            args: [...LAUNCH_ARGS, ...extraArgs],
-            ignoreDefaultArgs: ['--enable-automation'],
-        });
-        this.page = await this.browser.newPage();
-        await this.page.evaluateOnNewDocument(() => {
-            Object.defineProperty(navigator, 'webdriver', { get: () => false });
-            window.chrome = { runtime: {} };
-        });
-        await this.page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36');
-        await this.page.setViewport({ width: 1366, height: 768 });
-    };
-    await browser.init();
-    return browser;
+    return BrowserFactory.createBrowser({
+        cors: false,                 // CORS bayrakları çağıran tarafından extraArgs ile veriliyor
+        background,
+        headless,
+        profileDir: settings.get('profileDir'),
+        chromePath: settings.get('chromePath'),
+        extraArgs,
+    });
 }
+
+const findChrome = BrowserFactory.findChrome;
 
 module.exports = {
     name: 'bağlan',
@@ -44,6 +40,7 @@ module.exports = {
     description: 'tarayıcı oturumunu başlat ve token al',
     usage: 'bağlan',
     createBrowser,
+    findChrome,
 
     async execute(args, ctx) {
         const { session } = ctx;
@@ -62,7 +59,12 @@ module.exports = {
             const browser = await createBrowser([], false);
             await browser.goto('https://www.passo.com.tr');
 
-            Printer.spinSuccess('tarayıcı hazır.');
+            const chromePath = findChrome();
+            Printer.spinSuccess(
+                chromePath
+                    ? `tarayıcı hazır. ${chalk.gray('(sistem chrome)')}`
+                    : `tarayıcı hazır. ${chalk.yellow('(sistem chrome bulunamadı - cloudflare takılabilir)')}`
+            );
 
             // ── 2. Kullanıcı giriş yapsın ──
             Printer.newline();
@@ -108,7 +110,7 @@ module.exports = {
             const corsBrowser = await createBrowser([
                 '--disable-web-security',
                 '--disable-features=IsolateOrigins,site-per-process',
-            ], true);
+            ], true, { headless: !!session.options.HEADLESS });
             await corsBrowser.goto('https://www.passo.com.tr');
 
             Printer.spinSuccess('CORS bypass aktif.');
@@ -117,15 +119,36 @@ module.exports = {
             Printer.step(4, 4, 'kullanıcı bilgileri doğrulanıyor...');
             Printer.spin('GetUserInfo çağrılıyor...');
 
-            const api = new PassoApiClient(corsBrowser);
+            const api = new PassoApiClient(corsBrowser, {
+                genreId: session.options.GENRE_ID,
+            });
             const res = await api.getUserInfo();
             const data = res.data?.value || res.data;
 
             session.session.browser = corsBrowser;
             session.session.api = api;
+
+            // Dogrulama GERCEKTEN gecmeden "bagli" demiyoruz. Aksi halde olu bir
+            // tokenle bagli gorunup hatayi ancak satis aninda ogreniriz.
+            if (!(res.status === 200 && data && data.userId)) {
+                config.AUTH_TOKEN = '';
+                session.session.connected = false;
+                session.session.browser = null;
+                session.session.api = null;
+
+                Printer.spinFail(`doğrulama başarısız (HTTP ${res.status}).`);
+                Printer.errorBox(
+                    `  Token alındı ama Passo kabul etmedi.\n` +
+                    `  Giriş tamamlanmamış olabilir — tekrar ${chalk.cyan('bağlan')} dene.`,
+                    'DOGRULAMA BASARISIZ'
+                );
+                await corsBrowser.close().catch(() => {});
+                return;
+            }
+
             session.session.connected = true;
-            session.session.userId = data?.userId || null;
-            session.session.basketId = data?.basketId || null;
+            session.session.userId = data.userId;
+            session.session.basketId = data.basketId || null;
 
             Printer.spinSuccess('doğrulandı.');
 

@@ -1,5 +1,3 @@
 #!/usr/bin/env node
-const PassoConsole = require('./src/console/PassoConsole');
-
-const console_ = new PassoConsole();
-console_.start();
+// Tek giriş noktası: argüman varsa CLI, yoksa etkileşimli konsol.
+require('./bin/passo.js');

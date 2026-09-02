@@ -16,12 +16,32 @@ module.exports = {
         const basketId = s.basketId ? chalk.white(s.basketId) : chalk.gray('—');
         const browserStr = s.browser ? chalk.green('aktif') : chalk.gray('kapalı');
 
+        // token ömrü — zamanlama kurmadan önce görülmesi gereken en kritik satır
+        const guard = session.tokenGuard;
+        const exp = guard && guard.expiresAt();
+        const left = guard && guard.secondsLeft();
+
+        let tokenStr;
+        if (!exp) {
+            tokenStr = s.connected ? chalk.gray('ömrü okunamadı') : chalk.gray('—');
+        } else if (left <= 0) {
+            tokenStr = chalk.red(`ÖLDÜ (${exp.format('HH:mm:ss')})`);
+        } else {
+            const mins = Math.floor(left / 60);
+            const color = left < 600 ? 'yellow' : 'green';
+            tokenStr = chalk[color](`${exp.format('DD.MM HH:mm:ss')} (${mins} dk kaldı)`);
+        }
+
         let content =
             `  Bağlantı     ${connStr}\n` +
             `  User ID      ${userId}\n` +
             `  Basket ID    ${basketId}\n` +
-            `  Tarayıcı     ${browserStr}`;
+            `  Tarayıcı     ${browserStr}\n` +
+            `  Token        ${tokenStr}`;
 
+        if (guard && guard.swapCount > 0) {
+            content += `\n  Token tazel. ${chalk.white(guard.swapCount)} kez`;
+        }
         if (session.lastEventId) {
             content += `\n  Son Event    ${chalk.white(session.lastEventId)}`;
         }

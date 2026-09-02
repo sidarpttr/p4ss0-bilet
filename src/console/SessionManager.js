@@ -7,6 +7,8 @@ const OPTION_DEFINITIONS = [
     { name: 'GENRE_ID',   required: false, description: 'passo genre/kategori id',            default: '4615' },
 ];
 
+const TokenGuard = require('./TokenGuard');
+
 class SessionManager {
     constructor() {
         this.options = {};
@@ -21,6 +23,8 @@ class SessionManager {
             basketId:  null,
             connected: false,
         };
+
+        this.tokenGuard = new TokenGuard(this);
 
         this.lastEvents     = null;
         this.lastEventId    = null;

@@ -1,26 +1,38 @@
 {
   "name": "p4ss0-bilet",
   "version": "2.0.0",
-  "main": "index.js",
+  "main": "src/core/PassoClient.js",
   "bin": {
-    "passo": "./index.js"
+    "passo": "./bin/passo.js"
   },
   "scripts": {
-    "start": "node index.js"
+    "start": "node bin/passo.js",
+    "console": "node bin/passo.js konsol",
+    "passo": "node bin/passo.js",
+    "test": "node test/smoke.js"
   },
-  "keywords": [],
+  "keywords": [
+    "passo",
+    "bilet",
+    "cli",
+    "puppeteer"
+  ],
   "author": "",
   "license": "ISC",
-  "description": "bilet aracı",
+  "description": "passo bilet istemcisi — etkileşimli konsol + betiklenebilir CLI",
   "dependencies": {
     "axios": "^1.15.0",
     "boxen": "^5.1.2",
     "chalk": "^4.1.2",
     "cli-progress": "^3.12.0",
+    "gradient-string": "^2.0.2",
     "inquirer": "^8.2.7",
     "log-update": "^4.0.0",
     "moment": "^2.30.1",
     "ora": "^5.4.1",
     "puppeteer": "^24.40.0"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }

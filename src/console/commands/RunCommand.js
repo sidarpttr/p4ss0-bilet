@@ -42,8 +42,74 @@ module.exports = {
 
         const api = session.session.api;
         const browser = session.session.browser;
+        const guard = session.tokenGuard;
         let success = false;
         const TOTAL_STEPS = 5;
+
+        // bekleme sirasinda token nabzi (sn)
+        const HEARTBEAT_SEC = 120;
+
+        // 401/403 anlarinda sicak token degisimi. maliyeti ~10ms, sayfa yenilenmez.
+        const AUTH_FAIL = [401, 403];
+        let authStrikes = 0;
+        let cfStrikes = 0;
+
+        // Cloudflare bot challenge'i da 403 donuyor ama govdesi HTML.
+        // Bunu token olumu sanip "giris yap" demek kullaniciyi yanlis yone iter.
+        const isCloudflareWall = (res) =>
+            typeof res.data === 'string' &&
+            /<html|cf-browser-verification|challenge-platform|Just a moment/i.test(res.data);
+
+        // Konsol "başlat" boyunca bloke (readline kapali) — kullanici komut
+        // YAZAMAZ. Tek uygulanabilir kurtarma: pencereyi ekrana getirmek.
+        let surfaced = false;
+        const callForLogin = async (headline) => {
+            if (!surfaced) surfaced = await guard.surface();
+            Printer.spinStop();
+            Printer.raw('\x07');
+            Printer.errorBox(
+                `  ${headline}\n` +
+                (surfaced
+                    ? `  Tarayıcı penceresi ekrana getirildi — ORADAN giriş yap.\n`
+                    : `  Tarayıcı penceresi açılamadı, manuel olarak öne al.\n`) +
+                `  Bot atmayı bırakmıyor; giriş yapar yapmaz tokeni otomatik yakalar.`,
+                '✖ OTURUM MÜDAHALESİ GEREKLİ'
+            );
+        };
+
+        const handleAuth = async (res) => {
+            if (!res || !AUTH_FAIL.includes(res.status)) return false;
+
+            if (isCloudflareWall(res)) {
+                cfStrikes++;
+                Printer.spin(`cloudflare duvarı (${cfStrikes}). token sorunu değil, bekleniyor...`);
+                await TimeUtils.delay(600);
+                if (cfStrikes === 5 || cfStrikes % 25 === 0) {
+                    await callForLogin('Cloudflare doğrulama istiyor.');
+                }
+                return true;
+            }
+
+            const swapped = await guard.hotSwap({ force: true });
+            if (swapped) {
+                authStrikes = 0;
+                Printer.spin(`token tazelendi (#${guard.swapCount}), yeni token ile tekrar atılıyor...`);
+                // Token gercekten donuyorsa bile API'yi sinirsiz hizda dovmeyelim.
+                await TimeUtils.delay(50);
+            } else {
+                authStrikes++;
+                const why = guard.lastReadError
+                    ? `tarayıcı yanıt vermiyor (${guard.lastReadError})`
+                    : 'localStorage\'da yeni token yok';
+                Printer.spin(`HTTP ${res.status} — token reddedildi (${authStrikes}); ${why}...`);
+                await TimeUtils.delay(400);
+                if (authStrikes === 5 || authStrikes % 25 === 0) {
+                    await callForLogin('Passo oturumu düşmüş görünüyor.');
+                    Printer.spin('tekrar deneniyor...');
+                }
+            }
+            return true;
+        };
 
         try {
             // ── MİSYON BRİFİNG ──
@@ -59,6 +125,24 @@ module.exports = {
                 ['Bilet', chalk.white.bold(session.options.SEAT_COUNT + ' adet')],
             ]);
 
+            const tokenExp = guard.expiresAt();
+            const survives = guard.survivesUntil(targetMoment);
+            Printer.keyValue([
+                ['Token', tokenExp
+                    ? chalk[survives ? 'white' : 'red'].bold(tokenExp.format('DD.MM.YYYY HH:mm:ss') + ' sonuna kadar')
+                    : chalk.gray('ömrü okunamadı (JWT değil)')],
+            ]);
+
+            if (survives === false) {
+                Printer.newline();
+                Printer.warningBox(
+                    `  Token hedef saatten ÖNCE ölüyor.\n` +
+                    `  Bot bekleme boyunca ${HEARTBEAT_SEC}sn'de bir tazelemeye çalışacak,\n` +
+                    `  ama tarayıcıyı kapatma ve girişli kal.`,
+                    '⚠ TOKEN HEDEFTEN ÖNCE ÖLÜYOR'
+                );
+            }
+
             Printer.newline();
             Printer.divider();
 
@@ -71,16 +155,63 @@ module.exports = {
                 Printer.newline();
                 Printer.info(`satışa ${chalk.white.bold(waitSec + 's')} var. bekleme moduna geçildi...`);
                 
+                let nextBeat = TimeUtils.now().add(HEARTBEAT_SEC, 'seconds');
+
                 while (TimeUtils.now().isBefore(warmupTime)) {
                     const remaining = warmupTime.diff(TimeUtils.now(), 'seconds');
                     Printer.countdown('warm-up\'a kalan', remaining);
                     await TimeUtils.delay(1000);
+
+                    if (TimeUtils.now().isBefore(nextBeat)) continue;
+                    nextBeat = TimeUtils.now().add(HEARTBEAT_SEC, 'seconds');
+
+                    // nabiz: tokeni tazele + oturumu canli tut
+                    const beat = await guard.beat();
+
+                    if (beat.ok) {
+                        if (beat.swapped) {
+                            Printer.countdownClear();
+                            Printer.info(`token tazelendi (#${guard.swapCount}).`);
+                        }
+                        continue;
+                    }
+
+                    Printer.countdownClear();
+                    Printer.warning(`token doğrulanamadı (HTTP ${beat.status}). kurtarılıyor...`);
+
+                    // warm-up'a bol vaktimiz varsa sayfa yenilemeyi de deneyebiliriz
+                    const secsToWarmup = warmupTime.diff(TimeUtils.now(), 'seconds');
+                    const rescue = await guard.preflight({ budgetSec: secsToWarmup });
+
+                    if (rescue.ok) {
+                        Printer.success('token kurtarıldı, bekleme devam ediyor.');
+                    } else {
+                        await callForLogin(`Oturum düştü. Satışa ${secsToWarmup}sn var.`);
+                    }
                 }
                 Printer.countdownClear();
             }
 
             Printer.newline();
             Printer.warningBox('  WARM-UP FAZI! 60 saniye kaldı.', '⚠ WARM-UP');
+
+            // son pahali kontrol noktasi: buradan sonra sayfa yenilemek hizi oldurur
+            Printer.spin('token warm-up kontrolü...');
+            const pre = await guard.preflight({
+                budgetSec: targetMoment.diff(TimeUtils.now(), 'seconds'),
+            });
+
+            if (pre.ok) {
+                const left = guard.secondsLeft();
+                Printer.spinSuccess(
+                    left === null
+                        ? 'token canlı, tetik hazır.'
+                        : `token canlı (kalan ömür: ${left}s).`
+                );
+            } else {
+                Printer.spinFail(`token doğrulanamadı (HTTP ${pre.status}).`);
+                await callForLogin("Token warm-up'ta ölü görünüyor — HEMEN giriş yap.");
+            }
 
             const triggerTime = targetMoment.clone().subtract(5, 'seconds');
             while (TimeUtils.now().isBefore(triggerTime)) {
@@ -105,6 +236,9 @@ module.exports = {
             );
             Printer.newline();
 
+            // Satis aninda takilan bir istegi 8sn beklemek sirayi tikar.
+            api.timeoutMs = 4000;
+
             // ── STEP 1: MAÇ ARA ──
             let eventId = eventIdOpt;
 
@@ -114,7 +248,9 @@ module.exports = {
 
                 while (!eventId) {
                     try {
-                        const res = await api.getAllEvents();
+                        const res = await api.getAllEvents(session.options.GENRE_ID);
+                        if (await handleAuth(res)) continue;
+
                         const list = res.data?.valueList || res.data?.data?.valueList;
                         if (Array.isArray(list)) {
                             const match = list.find(e => e.name && e.name.toLowerCase().includes(teamName.toLowerCase()));
@@ -143,6 +279,8 @@ module.exports = {
             while (!categories) {
                 try {
                     const res = await api.getCategories(eventId);
+                    if (await handleAuth(res)) continue;
+
                     const cats = res.data?.valueList || res.data?.data?.valueList;
                     if (Array.isArray(cats) && cats.length > 0) {
                         categories = cats.sort((a, b) => (a.price || 0) - (b.price || 0));
@@ -165,7 +303,9 @@ module.exports = {
 
                 if (!vId) {
                     try {
-                        const vRes = await api.getVariants(eventId, catId);
+                        let vRes = await api.getVariants(eventId, catId);
+                        if (await handleAuth(vRes)) vRes = await api.getVariants(eventId, catId);
+
                         const vList = vRes.data?.value?.variants || vRes.data?.valueList || vRes.data?.value || vRes.data;
                         if (Array.isArray(vList) && vList.length > 0) {
                             vId = vList[0].id || vList[0].seatCategoryVariantId;
@@ -182,7 +322,9 @@ module.exports = {
 
                 await TimeUtils.delay(750);
                 try {
-                    const bRes = await api.getBlocks(eventId, catId);
+                    let bRes = await api.getBlocks(eventId, catId);
+                    if (await handleAuth(bRes)) bRes = await api.getBlocks(eventId, catId);
+
                     const blocks = bRes.data?.valueList || bRes.data?.items || bRes.data?.data?.valueList;
                     
                     if (Array.isArray(blocks) && blocks.length > 0) {
@@ -213,10 +355,16 @@ module.exports = {
             Printer.spin('addBestSeatsToBasket çağrılıyor...');
 
             await TimeUtils.delay(50);
-            const addRes = await api.addBestSeatsToBasket(eventId, blockId, seatCategoryId, variantId);
+            const seats = Math.max(1, parseInt(session.options.SEAT_COUNT, 10) || 1);
+            let addRes = await api.addBestSeatsToBasket(eventId, blockId, seatCategoryId, variantId, seats);
+
+            // en kritik istek: token reddedilirse birakmadan tekrar dene
+            for (let i = 0; i < 3 && await handleAuth(addRes); i++) {
+                addRes = await api.addBestSeatsToBasket(eventId, blockId, seatCategoryId, variantId, seats);
+            }
 
             if (addRes.status === 200 && (!addRes.data?.error)) {
-                Printer.spinSuccess('sepete eklendi!');
+                Printer.spinSuccess(`sepete eklendi! (${seats} bilet)`);
 
                 // ── STEP 5: BAŞARI ──
                 Printer.newline();

@@ -1,3 +1,4 @@
 /node_modules
 .env
 /data/chrome_profile
+/data/settings.json

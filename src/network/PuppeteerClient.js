@@ -25,8 +25,18 @@ class PuppeteerClient {
 
         // Puppeteer'ın açtığı ilk sekmeyi kullan; newPage() fazladan
         // about:blank sekmesi bırakıyor.
+        //
+        // Ama kalıcı profil chrome://new-tab-page gibi bir sekmeyle açılabiliyor
+        // ve o belgede localStorage "SecurityError: Access is denied" atıyor —
+        // token makinesinin tamamı körelir. Storage verebilecek bir sekme seç.
         const pages = await this.browser.pages();
-        this.page = pages[0] || await this.browser.newPage();
+        const usable = (p) => {
+            try { return /^(https?:|about:blank$)/i.test(p.url()); } catch (e) { return false; }
+        };
+
+        this.page = pages.find(p => /^https?:/i.test(p.url()))   // en iyisi: zaten bir sitede
+            || pages.find(usable)                                 // olmadı: about:blank de gezinebilir
+            || await this.browser.newPage();                      // hiçbiri yoksa temiz sekme aç
 
         this.page.on('requestfailed', request => {
             if (this.verbose && request.url().includes('api/passoweb')) {

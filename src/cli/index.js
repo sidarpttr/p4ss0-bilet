@@ -19,6 +19,7 @@ const COMMANDS = {
     'ayar': 'config', 'ayarlar': 'config', 'config': 'config',
     'tarayıcı': 'browser', 'tarayici': 'browser', 'browser': 'browser',
     'konsol': 'console', 'console': 'console',
+    'sihirbaz': 'wizard', 'wizard': 'wizard', 'asistan': 'wizard',
 };
 
 const HELP = `
@@ -26,7 +27,7 @@ ${chalk.red.bold('passo')} ${chalk.gray('— passo bilet istemcisi v' + pkg.vers
 
 ${chalk.white.bold('KULLANIM')}
   passo <komut> [seçenekler]
-  passo                      ${chalk.gray('argümansız → etkileşimli konsol')}
+  passo                      ${chalk.gray('argümansız → adım adım bilet alma asistanı')}
 
 ${chalk.white.bold('KOMUTLAR')}
   giriş                      tarayıcıyı aç, Passo'ya giriş yap (oturum profile kaydedilir)
@@ -36,7 +37,8 @@ ${chalk.white.bold('KOMUTLAR')}
   al        <hedef> <zaman>  bileti düşür (asıl komut)
   tarayıcı                   satın almayı tamamlamak için tarayıcıyı aç
   ayar      [anahtar] [değer] ayarları göster / kalıcı olarak değiştir
-  konsol                     etkileşimli konsolu başlat
+  sihirbaz                   adım adım asistan (argümansız çalıştırmayla aynı)
+  konsol                     komut yazılan gelişmiş konsol
 
 ${chalk.white.bold('"al" SEÇENEKLERİ')}
   -e, --event <id>           hedef etkinlik id (en hızlısı, arama yapmaz)
@@ -394,6 +396,12 @@ async function cmdConfig(positionals, flags, settings, reporter) {
     return EXIT_CODES.OK;
 }
 
+async function startWizard(flags) {
+    const Wizard = require('../wizard/Wizard');
+    const settings = settingsFrom(flags);
+    await new Wizard({ settings }).start();
+}
+
 // ── giriş noktası ───────────────────────────────────────
 
 async function main(argv) {
@@ -404,10 +412,9 @@ async function main(argv) {
     if (flags.version) { process.stdout.write(pkg.version + '\n'); return EXIT_CODES.OK; }
     if (flags.help && !command) { process.stdout.write(HELP + '\n'); return EXIT_CODES.OK; }
 
-    // argümansız çağrı → etkileşimli konsol (eski `npm start` davranışı)
+    // argümansız çağrı → adım adım bilet alma asistanı
     if (!command) {
-        const PassoConsole = require('../console/PassoConsole');
-        new PassoConsole().start();
+        await startWizard(flags);
         return null;
     }
 
@@ -420,6 +427,11 @@ async function main(argv) {
     }
 
     if (resolved === 'help' || flags.help) { process.stdout.write(HELP + '\n'); return EXIT_CODES.OK; }
+
+    if (resolved === 'wizard') {
+        await startWizard(flags);
+        return null; // asistan kendi yaşam döngüsünü yönetir
+    }
 
     if (resolved === 'console') {
         const PassoConsole = require('../console/PassoConsole');

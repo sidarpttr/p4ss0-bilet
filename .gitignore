@@ -2,3 +2,5 @@
 .env
 /data/chrome_profile
 /data/settings.json
+/data/refresh_recipe.json
+/data/dayanim.log

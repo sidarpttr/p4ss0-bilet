@@ -388,8 +388,10 @@ class PassoClient extends EventEmitter {
         const res = await this._request('sepete ekleme', () =>
             this.api.addBestSeatsToBasket(eventId, blockId, seatCategoryId, variantId, seats));
 
-        const ok = res.status === 200 && !res.data?.error;
-        return { ok, status: res.status, data: res.data };
+        // Passo hatayi HTTP 200 + {"isError":true} olarak da donduruyor.
+        // `!data.error` bakmak hicbir zaman calismadi: o alan hic yok.
+        const ok = PassoApiClient.isSuccess(res);
+        return { ok, status: res.status, data: res.data, message: ok ? null : PassoApiClient.errorMessage(res) };
     }
 
     // ── akış ────────────────────────────────────────────
@@ -449,9 +451,9 @@ class PassoClient extends EventEmitter {
                 }
 
                 lastError = new PassoError('NO_STOCK',
-                    `sepete eklenemedi (HTTP ${added.status}).`, { response: added.data });
+                    `sepete eklenemedi: ${added.message}`, { response: added.data });
                 this.log('warn', 'basket.retry',
-                    `deneme #${attempts} başarısız (HTTP ${added.status}), tekrar deneniyor...`,
+                    `deneme #${attempts} başarısız: ${added.message}`,
                     { response: added.data });
                 await TimeUtils.sleep(300, signal);
 

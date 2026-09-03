@@ -19,6 +19,11 @@ const ResetCommand = require('./commands/ResetCommand');
 const BrowserCommand = require('./commands/BrowserCommand');
 const RefreshCommand = require('./commands/RefreshCommand');
 const UseCommand = require('./commands/UseCommand');
+const LearnCommand = require('./commands/LearnCommand');
+const DiagnoseCommand = require('./commands/DiagnoseCommand');
+const SoakCommand = require('./commands/SoakCommand');
+const RepairCommand = require('./commands/RepairCommand');
+const ProbeCommand = require('./commands/ProbeCommand');
 
 class PassoConsole {
     constructor() {
@@ -42,6 +47,11 @@ class PassoConsole {
         this.registry.register(BrowserCommand);
         this.registry.register(RefreshCommand);
         this.registry.register(UseCommand);
+        this.registry.register(LearnCommand);
+        this.registry.register(DiagnoseCommand);
+        this.registry.register(SoakCommand);
+        this.registry.register(RepairCommand);
+        this.registry.register(ProbeCommand);
     }
 
     start() {

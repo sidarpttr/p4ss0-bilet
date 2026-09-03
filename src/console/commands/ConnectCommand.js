@@ -38,16 +38,36 @@ module.exports = {
     name: 'bağlan',
     aliases: ['baglan', 'connect'],
     description: 'tarayıcı oturumunu başlat ve token al',
-    usage: 'bağlan',
+    usage: 'bağlan [zorla]',
     createBrowser,
     findChrome,
 
     async execute(args, ctx) {
         const { session } = ctx;
 
+        const zorla = ['zorla', 'yeniden', 'force'].includes((args[0] || '').toLowerCase());
+
         if (session.session.connected) {
-            Printer.warning('zaten bağlı.');
-            return;
+            // "Bağlı" bayrağı bağlanma anında konuyor ve bir daha sorgulanmıyordu.
+            // Token öldüğünde kullanıcı çıkmaza giriyordu: bağlan "zaten bağlı"
+            // diyor, ama oturum fiilen ölü. Ölü tokende yeniden bağlanmak serbest.
+            const left = session.tokenGuard.secondsLeft();
+            const olu = left !== null && left <= 0;
+
+            if (!olu && !zorla) {
+                Printer.warning('zaten bağlı. yine de yeniden bağlanmak için: "bağlan zorla"');
+                return;
+            }
+
+            Printer.warning(olu
+                ? 'token ölmüş — oturum yeniden kuruluyor.'
+                : 'yeniden bağlanılıyor.');
+
+            await session.session.browser?.close().catch(() => {});
+            session.session.connected = false;
+            session.session.browser = null;
+            session.session.api = null;
+            config.AUTH_TOKEN = '';
         }
 
         try {
@@ -57,6 +77,10 @@ module.exports = {
             Printer.spin('chromium başlatılıyor...');
 
             const browser = await createBrowser([], false);
+
+            // Giriş sayfasına gitmeden bağlan: login yanıtındaki tokenler de
+            // dinleyiciden geçsin, refresh tarifi ilk andan itibaren öğrenilsin.
+            await session.tokenGuard.attachRefresher(browser.page);
             await browser.goto('https://www.passo.com.tr');
 
             const chromePath = findChrome();
@@ -111,6 +135,9 @@ module.exports = {
                 '--disable-web-security',
                 '--disable-features=IsolateOrigins,site-per-process',
             ], true, { headless: !!session.options.HEADLESS });
+
+            // Dinleyiciler sayfaya özel — tarayıcı değişti, yeniden bağla.
+            await session.tokenGuard.attachRefresher(corsBrowser.page);
             await corsBrowser.goto('https://www.passo.com.tr');
 
             Printer.spinSuccess('CORS bypass aktif.');
@@ -155,12 +182,28 @@ module.exports = {
             // sonuç kutusu
             Printer.newline();
             const userId = session.session.userId || 'N/A';
+            const guard = session.tokenGuard;
+            await guard.refresher.remember();
+
             Printer.successBox(
                 `  Bağlantı:   ${chalk.white('başarılı')}\n` +
                 `  User ID:    ${chalk.white(userId)}\n` +
-                `  Tarayıcı:   ${chalk.white('CORS bypass aktif')}`,
+                `  Tarayıcı:   ${chalk.white('CORS bypass aktif')}\n` +
+                `  Yenileme:   ${guard.canRenew()
+                    ? chalk.white('aktif (refresh token ile)')
+                    : chalk.yellow('pasif — tarif henüz öğrenilmedi')}`,
                 'BAGLANDI'
             );
+
+            if (!guard.canRenew()) {
+                Printer.newline();
+                Printer.warningBox(
+                    `  Bot henüz tokeni KENDİ yenileyemiyor; sadece Passo'nun\n` +
+                    `  yenilemesini bekleyebiliyor. Bir kez ${chalk.cyan('yenile')} çalıştır:\n` +
+                    `  Passo'nun refresh çağrısı yakalanıp kalıcı olarak öğrenilir.`,
+                    '⚠ REFRESH TARIFI YOK'
+                );
+            }
             Printer.newline();
 
         } catch (err) {

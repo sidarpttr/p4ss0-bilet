@@ -67,6 +67,17 @@ class Wizard {
                 ui.countdownClear();
                 ui.info('Son hazırlık yapılıyor (oturum kontrolü)...');
             }
+
+            if (e.phase === 'fire') {
+                ui.countdownClear();
+                ui.blank();
+                ui.box(chalk.greenBright.bold(`SATIŞ BAŞLADI  ${e.at || ''}`), { color: 'greenBright' });
+            }
+
+            if (e.phase === 'acquire') {
+                ui.countdownClear();
+                ui.spin('yer aranıyor...');
+            }
         });
 
         this.client.on('tick', e => {
@@ -171,7 +182,12 @@ class Wizard {
             ui.blank();
 
             const go = await ui.confirm('Tarayıcıyı açayım mı?', true);
-            if (!go) return false;
+            if (!go) {
+                ui.blank();
+                ui.hint('Giriş yapmadan bilet alınamıyor. Hazır olduğunda ana menüden tekrar dene.');
+                ui.blank();
+                return false;
+            }
 
             ui.spin('tarayıcı açılıyor, giriş bekleniyor...');
             try {
@@ -411,18 +427,6 @@ class Wizard {
                 deadlineMs: this.settings.get('deadlineSec') * 1000,
                 warmupSec: this.settings.get('warmupSec'),
                 heartbeatSec: this.settings.get('heartbeatSec'),
-            });
-
-            // satış anı: geri sayım biter, spinner devralır
-            this.client.once('phase', () => {});
-            this.client.on('phase', e => {
-                if (e.phase === 'fire') {
-                    ui.countdownClear();
-                    ui.blank();
-                    ui.box(chalk.greenBright.bold(`SATIŞ BAŞLADI  ${e.at || ''}`), { color: 'greenBright' });
-                    ui.spin('yer aranıyor...');
-                }
-                if (e.phase === 'acquire' && !at) ui.spin('yer aranıyor...');
             });
 
             result = await runPromise;

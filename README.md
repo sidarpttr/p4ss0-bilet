@@ -1,189 +1,340 @@
 # passo
 
-Passo bilet istemcisi. İki arayüz, tek çekirdek:
-
-- **CLI** — `passo al --event 11711234 --at "17.05.2026 12:00:00" --seats 2`
-  Betiklenebilir, cron'a konur, çıkış kodu döner, `--json` ile makine okunur.
-- **Etkileşimli konsol** — `passo` (argümansız). Sihirbazlı, eski akış.
-
-## kurulum
-
-Gereksinimler: Node.js 18+, sistemde kurulu **Google Chrome** (puppeteer'ın indirdiği
-markasız Chromium'u Cloudflare ayırt ediyor; Chrome yoksa uyarı verilir ama denenir).
-
 ```bash
 npm install
-npm link          # istege bagli: "passo" komutu PATH'e girer
+npm start
 ```
 
-`npm link` yapmadıysan her yerde `node bin/passo.js` yaz.
+## asistan
 
-## hızlı başlangıç
+```
+$ npm start
+
+   ██████╗  █████╗ ███████╗███████╗ ██████╗ 
+   ██╔══██╗██╔══██╗██╔════╝██╔════╝██╔═══██╗
+   ██████╔╝███████║███████╗███████╗██║   ██║
+   ██╔═══╝ ██╔══██║╚════██║╚════██║██║   ██║
+   ██║     ██║  ██║███████║███████║╚██████╔╝
+   ╚═╝     ╚═╝  ╚═╝╚══════╝╚══════╝ ╚═════╝
+  bilet alma asistanı
+
+  ╭  hoş geldin  ────────────────────────────────────────────────────╮
+  │  Nasıl çalışır?                                                  │
+  │  1. Passo hesabına bir kez giriş yaparsın.                       │
+  │  2. Hangi maç, hangi gün-saat, kaç bilet — birlikte seçeriz.     │
+  │  3. Program satış saatine kadar bekler ve biletini sepete atar.  │
+  │  4. Ödeme ekranı açılır, kartla ödemeyi sen yaparsın.            │
+  ╰──────────────────────────────────────────────────────────────────╯
+
+? Ne yapmak istersin? (Use arrow keys)
+❯ 🎫  Bilet al  — adım adım, en baştan
+  ⚡  Kayıtlı planımı çalıştır  — Trabzonspor A.Ş. · 18.05.2026 12:00:00
+  🔎  Maçlara göz at
+  👤  Hesabım  — giriş durumu
+  ⚙️   Ayarlar
+
+  🛠   Gelişmiş konsol  — komut yazmayı bilenler için
+  🚪  Çıkış
+```
+
+```
+ 1/5  HESAP
+  ────────────────────────────────────────────────
+⠹ Passo hesabın kontrol ediliyor...
+
+  ╭  GİRİŞ GEREKLİ  ──────────────────────────────────────────────────╮
+  │  Passo hesabına giriş yapman gerekiyor.                           │
+  │                                                                   │
+  │  Şimdi bir tarayıcı penceresi açılacak.                           │
+  │  Oradan Passo'ya normal şekilde giriş yap —                       │
+  │  gerisini program kendisi hallediyor, ENTER'a basmana gerek yok.  │
+  ╰───────────────────────────────────────────────────────────────────╯
+
+? Tarayıcıyı açayım mı? (Y/n) y
+⠴ tarayıcı açılıyor, giriş bekleniyor...
+✔ Giriş tamam! (kullanıcı no: 53344xxx)
+```
+
+```
+ 1/5  HESAP
+  ────────────────────────────────────────────────
+⠋ Passo hesabın kontrol ediliyor...
+✔ Giriş yapılmış. (kullanıcı no: 53344xxx)
+
+ 2/5  MAÇ SEÇİMİ
+  ────────────────────────────────────────────────
+? Hangi maça bilet alacağız? 🔤  Takım adıyla arayayım
+? Takım veya maç adı: trabzon
+✔ 3 maç bulundu.
+? Maçı seç: (Use arrow keys)
+❯ Trabzonspor A.Ş.- Natura Dünyası Gençlerbirliği  17.05.2026 19:00
+  Trabzonspor A.Ş.- Göztepe A.Ş.                   24.05.2026 16:00
+  Trabzonspor A.Ş.- Kasımpaşa A.Ş.                 31.05.2026 19:00
+
+  ←  Geri
+
+ 3/5  SATIŞ ZAMANI
+  ────────────────────────────────────────────────
+? Biletler ne zaman satışa çıkıyor? 📅  Yarın
+? Saat kaçta? (örn 12:00): 12:00
+
+ 4/5  BİLET ADEDİ
+  ────────────────────────────────────────────────
+? Kaç bilet alalım? 2 bilet
+
+ 5/5  ONAY
+  ────────────────────────────────────────────────
+
+  ╭  PLANIN  ───────────────────────────────────────────────────╮
+  │  Maç       Trabzonspor A.Ş.- Natura Dünyası Gençlerbirliği  │
+  │  Zaman     18.05.2026  12:00:00                             │
+  │  Bilet     2 adet                                           │
+  ╰─────────────────────────────────────────────────────────────╯
+
+  Satışa 18sa 42dk var. Başlatırsan program o ana kadar burada bekler.
+  Bu sırada bilgisayarını kapatma; istediğin an Q ile iptal edebilirsin.
+
+? Başlıyor muyuz? (Use arrow keys)
+❯ ▶️   Evet, başlat
+  💾  Planı kaydet ve başlat
+  🧪  Önce prova yap  — bilet almaz, sistemi test eder
+
+  ↺   Baştan ayarla
+  ✖   Vazgeç
+
+  • Bekleme başladı — hedef 18.05.2026 12:00:00
+  ⏳ satışa kalan: 18sa 41dk 52sn
+     oturum tazelendi, her şey yolunda
+     iptal etmek için Q
+
+  • Son hazırlık yapılıyor (oturum kontrolü)...
+  ⏳ satışa kalan: 4.9 saniye
+     iptal etmek için Q
+
+  ╭───────────────────────────────╮
+  │  SATIŞ BAŞLADI  12:00:00.004  │
+  ╰───────────────────────────────╯
+⠹ yer aranıyor... #1
+✔ bilet sepete eklendi!
+
+  ╭  BAŞARILI  ─────────────────────────────────────────────────╮
+  │  BİLETİN SEPETTE!                                           │
+  │                                                             │
+  │  Maç       Trabzonspor A.Ş.- Natura Dünyası Gençlerbirliği  │
+  │  Kategori  Kale Arkası Alt (₺450)                           │
+  │  Bilet     2 adet                                           │
+  │                                                             │
+  │  Ödemeyi tamamlamak için 10 dakikan var.                    │
+  ╰─────────────────────────────────────────────────────────────╯
+
+⠼ ödeme ekranı açılıyor...
+✔ Ödeme ekranı açıldı — sepetini tarayıcıdan tamamla.
+
+  Ödemeni bitirdikten sonra buraya dön.
+? bitirdiysen ENTER...
+```
+
+```
+⠧ yer aranıyor... #14
+  ╭  SORUN  ──────────────────────────────────────────╮
+  │  Bilet bulunamadı — kategorilerin hepsi doluydu.  │
+  │  Satış devam ediyorsa tekrar deneyebilirsin.      │
+  ╰───────────────────────────────────────────────────╯
+
+? Ne yapalım? (Use arrow keys)
+❯ 🔁  Tekrar dene
+  🏠  Ana menüye dön
+```
+
+## cli
+
+```
+
+passo — passo bilet istemcisi v2.0.0
+
+KULLANIM
+  passo <komut> [seçenekler]
+  passo                      argümansız → adım adım bilet alma asistanı
+
+KOMUTLAR
+  giriş                      tarayıcıyı aç, Passo'ya giriş yap (oturum profile kaydedilir)
+  durum                      oturum, token ömrü ve saat sapmasını göster
+  maçlar    [--search <ad>]  etkinlikleri listele
+  kategoriler --event <id>   etkinliğin kategori/fiyat listesi
+  al        <hedef> <zaman>  bileti düşür (asıl komut)
+  tarayıcı                   satın almayı tamamlamak için tarayıcıyı aç
+  ayar      [anahtar] [değer] ayarları göster / kalıcı olarak değiştir
+  sihirbaz                   adım adım asistan (argümansız çalıştırmayla aynı)
+  konsol                     komut yazılan gelişmiş konsol
+
+"al" SEÇENEKLERİ
+  -e, --event <id>           hedef etkinlik id (en hızlısı, arama yapmaz)
+  -t, --team <ad>            takım/etkinlik adıyla ara (Türkçe karakter duyarsız)
+  -a, --at <zaman>           satış saati: "17.05.2026 12:00:00" | "17.05.2026 12:00" | "12:00"
+      --in <süre>            şu andan itibaren: 90s | 5m | 2h
+      --now                  beklemeden hemen dene
+  -s, --seats <n>            bilet adedi (varsayılan 1)
+      --deadline <süre>      T-0 sonrası kaç süre denensin (varsayılan 120s)
+      --warmup <süre>        warm-up penceresi (varsayılan 60s)
+      --heartbeat <süre>     beklemede token tazeleme aralığı (varsayılan 120s)
+  -n, --dry-run              prova: blok bulmaya kadar gider, sepete EKLEMEZ
+      --keep-open            başarıdan sonra tarayıcıyı ekranda tut (TTY'de varsayılan)
+      --save                 verilen hedef/zaman/adedi ayar dosyasına yaz
+
+GENEL SEÇENEKLER
+  -c, --config <yol>         ayar dosyası (vars: data/settings.json, PASSO_CONFIG)
+      --profile <yol>        chrome profil dizini
+      --chrome <yol>         chrome çalıştırılabilir yolu
+      --genre <id>           passo genre id (vars: 4615 / futbol)
+      --headless             gerçek headless (cloudflare riski yüksek)
+      --no-clock-sync        sunucu saati kalibrasyonunu kapat
+  -j, --json                 makine okunur çıktı (sonuç stdout, günlük stderr)
+  -q, --quiet                sadece uyarı/hata
+      --no-color             renksiz çıktı
+  -h, --help                 bu yardım      -V, --version   sürüm
+
+ÖRNEKLER
+  passo giriş
+  passo maçlar --search trabzon
+  passo al --event 11711234 --at "17.05.2026 12:00:00" --seats 2
+  passo al --team "Trabzonspor" --at 12:00 --dry-run
+  passo al --event 11711234 --in 45s --json --quiet
+  passo ayar seats 2
+
+ÇIKIŞ KODLARI
+  0 başarılı · 2 kullanım · 3 giriş gerekli · 4 hedef yok · 5 stok yok
+  6 iptal · 7 zaman aşımı · 8 tarayıcı · 9 api
+```
+
+```
+$ passo giriş
+23:41:02 › bağlantı kuruluyor
+23:41:05 [!] geçerli oturum yok, giriş penceresi açılıyor...
+23:41:05 › giriş bekleniyor
+23:41:05 [*] tarayıcıda Passo hesabına giriş yap. giriş algılanınca otomatik devam edilecek (en fazla 300sn).
+23:41:38 [+] giriş algılandı, oturum alındı.
+23:41:44 [+] bağlandı (User ID: 53344xxx).
+23:41:45 [*] saat senkron (sapma 142ms).
+[+] giriş tamam — User ID 53344xxx, token ömrü 59dk 58sn
+
+
+$ passo maçlar --search trabzon
+23:42:11 › bağlantı kuruluyor
+23:42:14 [+] bağlandı (User ID: 53344xxx).
+23:42:15 [*] saat senkron (sapma 118ms).
+
+  #  EVENT ID  MAÇ                                              TARİH
+  ─  ────────  ───────────────────────────────────────────────  ────────────────
+  1  11711234  Trabzonspor A.Ş.- Natura Dünyası Gençlerbirliği  2026-05-17T19:00
+  2  11719871  Trabzonspor A.Ş.- Göztepe A.Ş.                   2026-05-24T16:00
+  3  11756002  Trabzonspor A.Ş.- Kasımpaşa A.Ş.                 2026-05-31T19:00
+
+  passo al --event <EVENT ID> --at "GG.AA.YYYY SS:dd"
+
+
+$ passo durum
+23:43:02 › bağlantı kuruluyor
+23:43:06 [+] bağlandı (User ID: 53344xxx).
+  Bağlantı   ● bağlı
+  User ID    53344xxx
+  Basket ID  88913xx
+  Token      42dk 10sn kaldı
+  Saat       senkron
+  Profil     /home/kullanici/passo-bilet/data/chrome_profile
+
+
+$ passo durum
+23:16:07 › bağlantı kuruluyor
+23:16:10 [-] Passo oturumu yok veya süresi dolmuş. `passo giriş` komutuyla bir kez giriş yap.
+  → bir kez giriş yap: passo giriş
+$ echo $?
+3
+```
+
+```
+$ passo al --event 11711234 --at "17.05.2026 12:00:00" --seats 2
+11:47:03 [*] hedef: #11711234 · 2 bilet · 17.05.2026 12:00:00
+11:47:03 › bağlantı kuruluyor
+11:47:06 [+] bağlandı (User ID: 53344xxx).
+11:47:07 [*] saat senkron (sapma -87ms).
+11:47:07 › satış saati bekleniyor
+  [!] satışa kalan: 12dk 53sn
+11:59:00 › warm-up
+11:59:01 [+] oturum canlı (token ömrü 2140sn).
+11:59:55 › geri sayım
+12:00:00 › SATIŞ BAŞLADI 12:00:00.003
+12:00:00 › bilet düşürülüyor
+12:00:01 [+] blok bulundu: 40881 (kategori: Kale Arkası Alt)
+12:00:01 [+] sepete eklendi (2 bilet).
+
+  ✔ SEPETE EKLENDİ
+  Maç      Trabzonspor A.Ş.- Natura Dünyası Gençlerbirliği
+  Kategori Kale Arkası Alt (₺450)
+  Blok     40881
+  Bilet    2 adet
+  Süre     1174ms (1 deneme)
+
+  ÖDEME İÇİN 10 DAKİKAN VAR.
+
+  ödemeyi tamamlayınca ENTER (tarayıcı kapanır)...
+
+
+$ passo al --event 11711234 --in 45s --seats 2 --dry-run
+12:14:02 [*] hedef: #11711234 · 2 bilet · 17.05.2026 12:14:47 · PROVA
+12:14:47 › SATIŞ BAŞLADI 12:14:47.001
+12:14:48 [+] prova: blok bulundu, sepete EKLENMEDİ.
+
+  ✔ PROVA BAŞARILI
+  Maç      Trabzonspor A.Ş.- Natura Dünyası Gençlerbirliği
+  Kategori Kale Arkası Alt (₺450)
+  Blok     40881
+  Bilet    2 adet
+  Süre     892ms (1 deneme)
+
+
+$ passo al --event 11711234 --at "17.05.2026 12:00:00" --json --quiet
+{"t":"2026-05-17T09:00:00.004Z","phase":"fire","at":"12:00:00.004"}
+{"t":"2026-05-17T09:00:01.180Z","level":"success","code":"basket.ok","message":"sepete eklendi (2 bilet)."}
+{"ok":true,"dryRun":false,"attempts":1,"eventId":"11711234","eventName":"Trabzonspor A.Ş.- Natura Dünyası Gençlerbirliği","seats":2,"blockId":"40881","seatCategoryId":"1323311","variantId":"88214","category":{"id":"1323311","name":"Kale Arkası Alt","price":450},"elapsedMs":1174}
+
+$ echo $?
+0
+```
+
+```
+$ passo ayar
+  dosya: /home/kullanici/passo-bilet/data/settings.json
+
+  ANAHTAR          DEĞER
+  ───────────────  ───────────────────────────────────────────────────
+  baseUrl          https://ticketingweb.passo.com.tr
+  siteUrl          https://www.passo.com.tr
+  genreId          4615
+  eventId          11711234
+  team             Trabzonspor A.Ş.
+  targetTime       17.05.2026 12:00:00
+  seats            2
+  chromePath
+  profileDir       /home/kullanici/passo-bilet/data/chrome_profile
+  headless         false
+  warmupSec        60
+  heartbeatSec     120
+  deadlineSec      120
+  loginTimeoutSec  300
+  clockSync        true
+  clockSyncMinMs   1200
+
+$ passo ayar seats 4
+[+] seats = 4 → /home/kullanici/passo-bilet/data/settings.json
+```
+
+## konsol
 
 ```bash
-passo giriş                                   # bir kez: tarayıcı açılır, Passo'ya giriş yaparsın
-passo maçlar --search trabzon                 # event id'yi bul
-passo al --event 11711234 --at "17.05.2026 12:00:00" --seats 2
+passo konsol
 ```
 
-Oturum Chrome profilinde (`data/chrome_profile`) kalıcı. Bir kez giriş yaptıktan sonra
-`al` komutu hiç pencere açmadan, arka planda çalışır.
-
-## komutlar
-
-| Komut | Ne yapar |
-|---|---|
-| `passo giriş` | Tarayıcıyı açar, giriş yapmanı bekler. Girişi **otomatik algılar** (ENTER'a basmana gerek yok). |
-| `passo durum` | Bağlantı, user id, token ömrü, saat sapması. |
-| `passo maçlar [--search <ad>] [--limit <n>]` | Etkinlikleri listeler (sayfalayarak, Türkçe karakter duyarsız arar). |
-| `passo kategoriler --event <id>` | Kategori, fiyat, müsaitlik listesi. |
-| `passo al ...` | Asıl komut: bekler, warm-up yapar, T-0'da bileti düşürür. |
-| `passo tarayıcı` | Sepeti tamamlamak için tarayıcıyı ekrana getirir. |
-| `passo ayar [anahtar] [değer]` | Kalıcı ayarları göster/değiştir. |
-| `passo konsol` | Etkileşimli konsolu açar. |
-
-Komutların İngilizce karşılıkları da çalışır: `login`, `status`, `events`,
-`categories`, `run`, `browser`, `config`, `console`.
-
-### `al` seçenekleri
-
-| Seçenek | Açıklama |
-|---|---|
-| `-e, --event <id>` | Hedef etkinlik id — **en hızlısı**, T-0'da arama yapmaz. |
-| `-t, --team <ad>` | İsimle arama (`besiktas` ≡ `Beşiktaş`). |
-| `-a, --at <zaman>` | `"17.05.2026 12:00:00"`, `"17.05.2026 12:00"`, `"2026-05-17 12:00"` veya `"12:00"`. Sadece saat verirsen bugüne uygulanır; saat geçmişse yarına kayar. |
-| `--in <süre>` | Şu andan itibaren: `90s`, `5m`, `2h`. |
-| `--now` | Beklemeden hemen dener. |
-| `-s, --seats <n>` | Bilet adedi. Gerçekten API gövdesine gider. |
-| `--deadline <süre>` | T-0 sonrası ne kadar süre denensin (vars. `120s`). Stok akışını yakalamak için blok taramasını baştan tekrarlar. |
-| `--warmup <süre>` | Warm-up penceresi (vars. `60s`). |
-| `--heartbeat <süre>` | Beklerken token tazeleme aralığı (vars. `120s`). |
-| `-n, --dry-run` | Prova: blok bulmaya kadar gider, **sepete eklemez**. Kurulumu satıştan önce test etmek için. |
-| `--keep-open` | Başarıdan sonra tarayıcıyı ekranda tutar (TTY'de varsayılan). |
-| `--save` | Verilen hedef/zaman/adedi ayar dosyasına yazar. |
-
-Genel: `-c/--config <yol>`, `--profile <yol>`, `--chrome <yol>`, `--genre <id>`,
-`--headless`, `--no-clock-sync`, `-j/--json`, `-q/--quiet`, `--no-color`, `-h/--help`, `-V/--version`.
-
-## ayarlar
-
-Öncelik: **CLI bayrağı > ortam değişkeni > ayar dosyası > varsayılan**.
-
-```bash
-passo ayar                    # etkin tüm değerler + dosya yolu
-passo ayar seats 2            # kalıcı yaz
-passo ayar deadlineSec 180
-```
-
-Dosya: `data/settings.json` (`PASSO_CONFIG` veya `--config` ile değişir).
-Sadece varsayılandan sapan alanlar yazılır.
-
-Anahtarlar: `baseUrl`, `siteUrl`, `genreId`, `eventId`, `team`, `targetTime`, `seats`,
-`chromePath`, `profileDir`, `headless`, `warmupSec`, `heartbeatSec`, `deadlineSec`,
-`loginTimeoutSec`, `clockSync`, `clockSyncMinMs`.
-
-Ortam değişkenleri: `PASSO_CONFIG`, `PASSO_CHROME`, `PASSO_PROFILE`, `PASSO_HEADLESS`,
-`PASSO_GENRE_ID`, `PASSO_EVENT_ID`, `PASSO_TEAM`, `PASSO_SEATS`, `PASSO_WARMUP`,
-`PASSO_HEARTBEAT`, `PASSO_DEADLINE`, `PASSO_BASE_URL`, `PASSO_SITE_URL`.
-
-## otomasyon
-
-Çıkış kodları:
-
-| Kod | Anlam |
-|---|---|
-| 0 | başarılı |
-| 2 | kullanım hatası |
-| 3 | giriş gerekli (`passo giriş`) |
-| 4 | hedef bulunamadı |
-| 5 | stok yok / sepete eklenemedi |
-| 6 | iptal (Ctrl+C) |
-| 7 | zaman aşımı |
-| 8 | tarayıcı hatası |
-| 9 | api hatası |
-
-`--json` modunda: günlükler **stderr**'e JSONL, nihai sonuç **stdout**'a tek JSON satırı.
-
-```bash
-passo al --event 11711234 --at "17.05.2026 12:00:00" --json --quiet \
-  | jq -r 'if .ok then "sepette: \(.blockId)" else "hata: \(.error)" end'
-```
-
-cron ile (satıştan 10 dk önce başlat, kendisi T-0'a kadar bekler):
-
-```cron
-50 11 17 5 *  cd /opt/passo && /usr/bin/node bin/passo.js al \
-  --event 11711234 --at "17.05.2026 12:00:00" --seats 2 --json --quiet \
-  >> /var/log/passo.log 2>&1
-```
-
-Not: cron altında ekran (DISPLAY) gerekir — Chrome headful çalışır, pencere ekran dışına
-konumlanır. Gerçekten başsız sunucuda `xvfb-run` kullan; `--headless` Cloudflare riskini
-ciddi artırır.
-
-## programatik kullanım
-
-```js
-const PassoClient = require('./src/core/PassoClient');
-
-const client = new PassoClient({ seats: 2, deadlineSec: 180 });
-client.on('log',   e => console.log(e.level, e.message));
-client.on('phase', e => console.log('faz:', e.phase));
-client.on('tick',  e => process.stdout.write(`\r${e.remainingMs}ms`));
-
-await client.connect();                       // profildeki oturumu kullanır
-const res = await client.run({
-    eventId: '11711234',
-    at: moment('17.05.2026 12:00:00', 'DD.MM.YYYY HH:mm:ss'),
-    seats: 2,
-    signal: abortController.signal,           // iptal edilebilir
-});
-console.log(res.ok, res.blockId, res.elapsedMs);
-await client.close();
-```
-
-`PassoClient` hiçbir şey yazdırmaz; tüm ilerleme `log` / `phase` / `tick` /
-`login-required` / `session-lost` olaylarıyla dışarı verilir. Hatalar `PassoError`
-(`code`, `exitCode`) tipindedir.
-
-## nasıl çalışıyor
-
-1. **Oturum** — Chrome, kalıcı bir profille açılır; istekler sayfa bağlamından (`fetch`)
-   gider, böylece Cloudflare clearance çerezi ve TLS parmak izi gerçek tarayıcınınkiyle aynıdır.
-2. **Token** — `localStorage.storage_token`. `TokenGuard` bunu bekleme boyunca canlı tutar:
-   `hotSwap` (~10ms, 401 anında bile), `beat` (~100ms, nabız), `hardRefresh` (~3-10s, sadece warm-up öncesi).
-3. **Saat** — T-0 tamamen yerel saate dayanır. İstemci sunucunun `Date` başlığıyla sapmayı
-   ölçer ve 1.2 saniyeden büyük sapmayı düzeltir (`--no-clock-sync` ile kapatılır).
-4. **Satın alma** — kategoriler ucuzdan pahalıya taranır, ilk müsait blok sepete eklenir.
-   `--deadline` bitene kadar bırakmaz; stok açıldıkça tarama tekrarlanır.
-
-## sorun giderme
-
-| Belirti | Çözüm |
-|---|---|
-| `giriş gerekli` (çıkış 3) | `passo giriş`. Oturum profilde tutulur, token'ın ömrü dolmuş olabilir. |
-| `tarayıcı açılamadı` (çıkış 8) | Başka bir `passo` süreci aynı profili kilitliyor olabilir; kapat ya da `--profile` ile ayrı profil ver. |
-| Cloudflare doğrulaması takılıyor | Sistem Chrome'u kurulu mu? `passo durum` uyarı veriyorsa `--chrome /yol/chrome` ver. `--headless` kullanma. |
-| Pencere ekranda görünüyor | Pencere yöneticisi ekran dışı konumu kabul etmiyor; `passo ayar headless true` (Cloudflare riski artar). |
-| Saat sapması uyarısı | Makinenin NTP'si bozuk; düzelt. İstemci yine de düzeltme uygular. |
-
-## testler
-
-```bash
-npm test        # ağ/tarayıcı gerektirmeyen duman testleri
-```
-
----
-
-# etkileşimli konsol
-
-Argümansız `passo` (veya `passo konsol`) eski sihirbazlı akışı açar:
-`bağlan` → `ayarla` → `başlat`. Diğer komutlar: `göster`, `seç`, `durum`, `yenile`,
-`tarayıcı`, `sıfırla`, `banner`, `temizle`, `çıkış`.
-
-## operasyon kayitlari
-
-### 1: baglanti
+### bağlan
 
 ```bash
    ██████╗  █████╗ ███████╗███████╗ ██████╗ 
@@ -227,7 +378,7 @@ passo (○) › bağlan
 passo (●) › 
 ```
 
-### faz 2: hedefleme
+### ayarla
 
 ```bash
 passo (●) › ayarla
@@ -268,7 +419,7 @@ passo (●) › ayarla
 passo (● │ Trabzonspor A.Ş.- Natura Dünyası Gençlerbirliği │ 12:00:00) › 
 ```
 
-### faz 3: tetik
+### başlat
 
 ```bash
 passo (● │ Trabzonspor A.Ş.- Natura Dünyası Gençlerbirliği │ 12:00:00) › başlat

@@ -58,6 +58,93 @@ class PassoApiClient {
         return this.httpClient.fetch(url, 'GET', null, this._getHeaders('getavailableblocklist'));
     }
 
+    /** Etkinligin mekan sablonu — getAllSeats bunun id'sini istiyor. */
+    async getVenueTemplate(eventId) {
+        const url = `${this.baseUrl}/api/passoweb/getvenuetemplate?eventId=${eventId}&serieId=`;
+        return this.httpClient.fetch(url, 'GET', null, this._getHeaders('getvenuetemplate'));
+    }
+
+    /**
+     * TUM stadyumun koltuklari (kroki-oncelikli etkinliklerde SPA bunu cagiriyor).
+     * Yanit cok megabayt olabilir.
+     */
+    async getAllSeats(eventId, venueTemplateId) {
+        const url = `${this.baseUrl}/api/passoweb/getallseats` +
+            `?eventId=${eventId}&serieId=&venueTemplateId=${venueTemplateId}`;
+        return this.httpClient.fetch(url, 'GET', null, this._getHeaders('getallseats'));
+    }
+
+    /**
+     * Verilen bloklar icin toplu koltuk durumu.
+     * Yalnizca id/isSold/isReserved anlamli — diger alanlar 0 doner.
+     */
+    async getAllSeatStatus(eventId, blockIds) {
+        const list = Array.isArray(blockIds) ? blockIds.join(',') : String(blockIds);
+        const url = `${this.baseUrl}/api/passoweb/getallseatstatus` +
+            `?eventId=${eventId}&serieId=&blockIdList=${list}`;
+        return this.httpClient.fetch(url, 'GET', null, this._getHeaders('getallseatstatus'));
+    }
+
+    /**
+     * Bir bloktaki koltuklari doner.
+     *
+     * Passo'nun IKI satis akisi var: bazi etkinlikler "en iyi koltugu sen sec"
+     * (addbestseatstobasket), bazilari koltuk haritasindan tek tek secim
+     * istiyor. Derbi ikincisiydi ve bot sadece birinci dili biliyordu.
+     *
+     * Yanit: value[] — { id, isSold, isReserved, refSeatClassID, rowName, displayName }
+     * DIKKAT: yanitin icindeki blockId/seatCategoryId alanlari 0 geliyor,
+     * sorgu parametrelerindeki degerler kullanilmali.
+     */
+    async getSeats(eventId, seatCategoryId, blockId) {
+        const url = `${this.baseUrl}/api/passoweb/getseats` +
+            `?eventId=${eventId}&serieId=&seatCategoryId=${seatCategoryId}&blockId=${blockId}`;
+        return this.httpClient.fetch(url, 'GET', null, this._getHeaders('getseats'));
+    }
+
+    /**
+     * Belirli bir koltugu sepete atar (koltuk haritasi akisi).
+     *
+     * @param {Object} p
+     * @param {number} p.seatId                 getseats yanitindaki `id`
+     * @param {number} p.seatClassId            getseats yanitindaki `refSeatClassID`
+     * @param {number} p.blockId
+     * @param {number} p.seatCategoryId
+     * @param {number} p.seatCategoryVariantId
+     * @param {number} p.eventId
+     * @param {number} [p.channelGroupId]
+     * @param {boolean} [p.signed] cvr/utc imzasi eklensin mi
+     */
+    async addSeatToBasket(p) {
+        const url = `${this.baseUrl}/api/passoweb/addseattobasket`;
+        const body = {
+            seatId: p.seatId,
+            seatClassId: p.seatClassId,
+            blockId: p.blockId,
+            seatCategoryVariantId: p.seatCategoryVariantId,
+            seatCategoryTicketTypeId: p.seatCategoryTicketTypeId || 100,
+            seatCategoryId: p.seatCategoryId,
+            channelGroupId: p.channelGroupId ?? config.CHANNEL_GROUP_ID,
+            DiscountIntegrationId: null,
+            eventId: p.eventId,
+        };
+
+        // Gercek istegin imzali olup olmadigini gozlemleyemedik (defter header
+        // tutmuyor). Imzasiz deniyoruz; cagiran taraf reddedilirse imzali
+        // tekrar deneyecek.
+        const headers = p.signed
+            ? this._getHeaders('addbestseatstobasket')   // cvr/utc uretir
+            : this._getHeaders('addseattobasket');
+
+        if (p.signed) {
+            const { cvr, utcValue } = CryptoUtils.generateCvrAndUtc('addseattobasket', config.AUTH_TOKEN);
+            headers.cvr = cvr;
+            headers.utc = utcValue;
+        }
+
+        return this.httpClient.fetch(url, 'POST', body, headers);
+    }
+
     /**
      * @param {number} [seats] istenen bilet adedi (varsayılan 1)
      */
@@ -77,4 +164,37 @@ class PassoApiClient {
     }
 }
 
+/**
+ * Passo yanitini basarili sayabilir miyiz?
+ *
+ * Passo hatalari HTTP 200 ile de donebiliyor ve zarf su sekilde:
+ *   {"isError":true,"message":"...","userFriendlyMsg":"...","resultCode":20394}
+ *
+ * Eski kontrol `!data.error` bakiyordu — o alan HIC yok, dolayisiyla her yanit
+ * "basarili" sayiliyordu. Sepete eklenmemis bilet icin kutlama basmak, en
+ * pahali yalan turu: kullanici bileti aldigini sanip satisi kaciriyor.
+ */
+function isSuccess(res) {
+    if (!res || res.status !== 200) return false;
+
+    const d = res.data;
+    if (!d || typeof d !== 'object') return false;   // HTML/duz metin = govde hatasi
+
+    if (d.isError === true || d.error === true) return false;
+    if (typeof d.resultCode === 'number' && d.resultCode !== 0 && d.resultCode !== 200) return false;
+
+    return true;
+}
+
+/** Kullaniciya gosterilecek hata mesajini cikarir. */
+function errorMessage(res) {
+    const d = res?.data;
+    if (!d) return `HTTP ${res?.status ?? '?'}`;
+    if (typeof d === 'string') return d.slice(0, 300);
+    return d.userFriendlyMsg || d.message || `HTTP ${res.status}` +
+        (d.resultCode ? ` (kod ${d.resultCode})` : '');
+}
+
 module.exports = PassoApiClient;
+module.exports.isSuccess = isSuccess;
+module.exports.errorMessage = errorMessage;

@@ -7,6 +7,7 @@
   },
   "scripts": {
     "start": "node bin/passo.js",
+    "konsol": "node bin/passo.js konsol",
     "console": "node bin/passo.js konsol",
     "passo": "node bin/passo.js",
     "test": "node test/smoke.js"

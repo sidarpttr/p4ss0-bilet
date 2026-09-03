@@ -36,6 +36,35 @@ class TimeUtils {
         return moment(dateStr, 'DD.MM.YYYY HH:mm:ss');
     }
 
+    /**
+     * Bir oturum bitiş damgasını moment'e çevirir.
+     *
+     * Passo'nun access tokeni JWT DEĞİL — ömrü tokenin içinde taşınmıyor,
+     * localStorage'da storage_expire_token_date olarak ayrı duruyor. Formatını
+     * garanti edemediğimiz için (epoch / ISO / gg.aa.yyyy) hepsini deniyoruz.
+     *
+     * @returns {Object|null} moment ya da çözülemezse null
+     */
+    static parseExpiry(raw) {
+        if (raw === null || raw === undefined || raw === '') return null;
+
+        const s = String(raw).trim().replace(/^"|"$/g, '');
+        if (!s) return null;
+
+        if (/^\d{10}$/.test(s)) return moment.unix(Number(s));      // epoch saniye
+        if (/^\d{13}$/.test(s)) return moment(Number(s));           // epoch milisaniye
+
+        const iso = moment(s, moment.ISO_8601, true);
+        if (iso.isValid()) return iso;
+
+        const m = moment(s, [
+            'DD.MM.YYYY HH:mm:ss', 'DD.MM.YYYY HH:mm',
+            'YYYY-MM-DD HH:mm:ss', 'YYYY-MM-DDTHH:mm:ss.SSS',
+            'MM/DD/YYYY HH:mm:ss', 'DD/MM/YYYY HH:mm:ss',
+        ], true);
+        return m.isValid() ? m : null;
+    }
+
     static now() {
         return moment();
     }
